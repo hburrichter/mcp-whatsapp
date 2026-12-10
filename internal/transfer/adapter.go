@@ -74,9 +74,9 @@ func NewAdapter(cfg AdapterConfig) (http.Handler, error) {
 		streams: make(chan struct{}, maxStreams), imports: make(chan struct{}, maxImports),
 	}
 	srv := server.NewMCPServer("whatsapp-transfer", cfg.Version, server.WithToolCapabilities(false), server.WithToolFilter(a.filterTools))
-	a.registerMediaLink(srv)
+	srv.AddTool(mediaLinkTool(), mcp.NewTypedToolHandler(a.createMediaLink))
 	if cfg.AllowSend && len(fetcher.hosts) > 0 {
-		a.registerURLImport(srv)
+		srv.AddTool(urlImportDefinition(), mcp.NewTypedToolHandler(a.importURL))
 	}
 	a.mcp = server.NewStreamableHTTPServer(srv, server.WithStateLess(true),
 		server.WithDisableStreaming(true), server.WithStreamableHTTPLogger(slog.New(slog.DiscardHandler)))
@@ -160,8 +160,8 @@ func decodeBackendResponse(resp *http.Response, result any) error {
 	return json.Unmarshal(data, result)
 }
 
-func (a *adapter) registerMediaLink(srv *server.MCPServer) {
-	tool := mcp.NewTool("create_media_link",
+func mediaLinkTool() mcp.Tool {
+	return mcp.NewTool("create_media_link",
 		mcp.WithDescription("Create an HTTPS link for a cached WhatsApp attachment so a remote client can import it without access to the daemon's filesystem. Preparing it can ask your paired phone to recover expired media, and the returned URL allows anyone holding it to download the file once during its five-minute lifetime. Returns url, expires_at, filename and size in bytes. Use download_media if the client can access the daemon's filesystem."),
 		mcp.WithString("chat_jid", mcp.Required(), mcp.Description("WhatsApp chat JID from list_chats, such as <digits>@s.whatsapp.net or <digits>-<timestamp>@g.us")),
 		mcp.WithString("message_id", mcp.Required(), mcp.Description("WhatsApp message ID from list_messages in the specified chat")),
@@ -170,7 +170,6 @@ func (a *adapter) registerMediaLink(srv *server.MCPServer) {
 		mcp.WithIdempotentHintAnnotation(false),
 		mcp.WithOpenWorldHintAnnotation(true),
 	)
-	srv.AddTool(tool, mcp.NewTypedToolHandler(a.createMediaLink))
 }
 
 func (a *adapter) createMediaLink(ctx context.Context, _ mcp.CallToolRequest, args MediaRequest) (*mcp.CallToolResult, error) {
@@ -277,8 +276,8 @@ type urlImportRequest struct {
 	SourceURL string `json:"source_url"`
 }
 
-func (a *adapter) registerURLImport(srv *server.MCPServer) {
-	tool := mcp.NewTool(urlImportTool,
+func urlImportDefinition() mcp.Tool {
+	return mcp.NewTool(urlImportTool,
 		mcp.WithDescription("Fetch an approved HTTPS download and send it to a WhatsApp chat as an attachment, with the same send result {Success, Message, ID} as send_file. Use send_file for local files or delete_message to request revocation after sending. If interrupted, check WhatsApp before trying again."),
 		mcp.WithString("recipient", mcp.Required(), mcp.Description("phone digits in E.164 without a + prefix, spaces or punctuation, or an individual or group WhatsApp JID")),
 		mcp.WithString("source_url", mcp.Required(), mcp.Description("direct HTTPS GET URL on an approved source host, up to 32 MiB")),
@@ -290,7 +289,6 @@ func (a *adapter) registerURLImport(srv *server.MCPServer) {
 		mcp.WithIdempotentHintAnnotation(false),
 		mcp.WithOpenWorldHintAnnotation(true),
 	)
-	srv.AddTool(tool, mcp.NewTypedToolHandler(a.importURL))
 }
 
 func (a *adapter) importURL(ctx context.Context, _ mcp.CallToolRequest, args urlImportRequest) (*mcp.CallToolResult, error) {

@@ -69,7 +69,7 @@ func newServer(c *client.Client, cache pairingCache, readOnly, labelsEnabled boo
 	return s
 }
 
-// MCP returns the underlying mcp-go server (tests only).
+// MCP returns the underlying mcp-go server for registration and testing.
 func (s *Server) MCP() *server.MCPServer { return s.mcp }
 
 // AttachHTTP mounts the MCP Streamable HTTP handler on mux at /mcp. The

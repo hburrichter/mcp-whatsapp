@@ -47,6 +47,7 @@ func runServe(storeDir string, redactor *security.Redactor, args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(os.Stderr)
 	transferAddr := fs.String("transfer-addr", "", "enable a private transfer listener at this literal loopback address")
+	transferAdapterAddr := fs.String("transfer-adapter-addr", "", "also expose file tools on /mcp via this loopback transfer adapter")
 	fs.StringVar(&addr, "addr", "", "HTTP bind address (default: 127.0.0.1:8765, env WHATSAPP_MCP_ADDR)")
 	fs.BoolVar(&allowRemote, "allow-remote", false, "allow binding to a non-loopback address")
 	fullHistoryFlag := registerFullHistory(fs)
@@ -92,6 +93,11 @@ func runServe(storeDir string, redactor *security.Redactor, args []string) int {
 	if *transferAddr != "" && (!transfer.IsLoopbackLiteral(*transferAddr) || transferToken == "" ||
 		transferToken == authToken || transferToken == os.Getenv("WHATSAPP_MCP_TRANSFER_TOKEN")) {
 		fmt.Fprintln(os.Stderr, "serve: -transfer-addr requires a literal loopback address and a distinct WHATSAPP_MCP_TRANSFER_BACKEND_TOKEN")
+		return 2
+	}
+	if *transferAdapterAddr != "" && (!transfer.IsLoopbackLiteral(*transferAdapterAddr) || authToken == "" ||
+		*transferAddr == "" || *transferAdapterAddr == *transferAddr || *transferAdapterAddr == addr) {
+		fmt.Fprintln(os.Stderr, "serve: -transfer-adapter-addr requires a separate literal loopback address, -transfer-addr and bearer authentication")
 		return 2
 	}
 
@@ -175,6 +181,10 @@ func runServe(storeDir string, redactor *security.Redactor, args []string) int {
 	}
 	if labelsEnabled {
 		fmt.Fprintln(os.Stderr, "WhatsApp Business label sync and tools are enabled")
+	}
+	if *transferAdapterAddr != "" {
+		transfer.RegisterProxyTools(mcpServer.MCP(), *transferAdapterAddr, authToken,
+			!readOnly && os.Getenv("WHATSAPP_MCP_TRANSFER_SOURCE_HOSTS") != "")
 	}
 	d.SetMCPMount(mcpServer.AttachHTTP)
 

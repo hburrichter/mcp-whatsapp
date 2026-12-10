@@ -81,7 +81,7 @@ func adapterMCPRequest(method string, params any, token string) *http.Request {
 	return req
 }
 
-func callAdapter(t *testing.T, a *adapter, method string, params any) adapterMCPResult {
+func callAdapter(t *testing.T, a http.Handler, method string, params any) adapterMCPResult {
 	t.Helper()
 	w := httptest.NewRecorder()
 	a.ServeHTTP(w, adapterMCPRequest(method, params, testPublicToken))
