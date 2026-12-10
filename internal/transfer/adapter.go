@@ -26,13 +26,14 @@ const (
 )
 
 type AdapterConfig struct {
-	Origin       string
-	PublicToken  string
-	BackendURL   string
-	BackendToken string
-	SourceHosts  string
-	Version      string
-	AllowSend    bool
+	Origin             string
+	PublicToken        string
+	BackendURL         string
+	BackendToken       string
+	SourceHosts        string
+	Version            string
+	AllowSend          bool
+	EnableLocalUploads bool
 }
 
 type adapter struct {
@@ -47,6 +48,7 @@ type adapter struct {
 
 	streams chan struct{}
 	imports chan struct{}
+	uploads *localUploads
 }
 
 // NewAdapter builds the public MCP and download handlers. The daemon owns
@@ -77,6 +79,11 @@ func NewAdapter(cfg AdapterConfig) (http.Handler, error) {
 	srv.AddTool(mediaLinkTool(), mcp.NewTypedToolHandler(a.createMediaLink))
 	if cfg.AllowSend && len(fetcher.hosts) > 0 {
 		srv.AddTool(urlImportDefinition(), mcp.NewTypedToolHandler(a.importURL))
+	}
+	if cfg.AllowSend && cfg.EnableLocalUploads {
+		a.uploads = &localUploads{pending: make(map[string]*localUpload)}
+		srv.AddTool(prepareUploadDefinition(), mcp.NewTypedToolHandler(a.prepareUpload))
+		srv.AddTool(sendUploadDefinition(), mcp.NewTypedToolHandler(a.sendUploadedFile))
 	}
 	a.mcp = server.NewStreamableHTTPServer(srv, server.WithStateLess(true),
 		server.WithDisableStreaming(true), server.WithStreamableHTTPLogger(slog.New(slog.DiscardHandler)))
@@ -119,6 +126,12 @@ func (a *adapter) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 		a.mcp.ServeHTTP(w, r)
+		return
+	}
+	if id, ok := strings.CutPrefix(r.URL.Path, localUploadPath+"/"); ok &&
+		a.uploads != nil && r.Method == http.MethodPut && r.URL.RawPath == "" &&
+		r.URL.RawQuery == "" && !r.URL.ForceQuery && validTransferID(id) {
+		a.receiveUpload(w, r, id)
 		return
 	}
 	if id, ok := strings.CutPrefix(r.URL.Path, MediaPath+"/"); ok &&
@@ -254,7 +267,9 @@ func (a *adapter) redeem(w http.ResponseWriter, r *http.Request, id string) {
 
 // The adapter can outlive the daemon when its read-only setting changes.
 func (a *adapter) filterTools(ctx context.Context, tools []mcp.Tool) []mcp.Tool {
-	isImport := func(tool mcp.Tool) bool { return tool.Name == urlImportTool }
+	isImport := func(tool mcp.Tool) bool {
+		return tool.Name == urlImportTool || tool.Name == prepareUploadTool || tool.Name == sendUploadTool
+	}
 	if !slices.ContainsFunc(tools, isImport) {
 		return tools
 	}
@@ -323,6 +338,10 @@ func (a *adapter) importURL(ctx context.Context, _ mcp.CallToolRequest, args url
 	defer sourceResp.Body.Close()
 
 	body := &sourceBody{reader: sourceResp.Body, remaining: MaxImportBytes}
+	return a.sendAttachment(ctx, admission, body, filename)
+}
+
+func (a *adapter) sendAttachment(ctx context.Context, admission ImportAdmission, body io.Reader, filename string) (*mcp.CallToolResult, error) {
 	resp, err := a.backendCall(ctx, http.MethodPost, UploadPath+"/"+admission.ID, body, filename)
 	if errors.Is(err, errSourceTooLarge) {
 		return mcp.NewToolResultError(errSourceTooLarge.Error()), nil

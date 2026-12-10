@@ -12,7 +12,7 @@ import (
 
 // RegisterProxyTools exposes the adapter's tools through the main MCP.
 // The daemon validates the adapter address as a literal loopback host and port.
-func RegisterProxyTools(srv *server.MCPServer, adapterAddr, publicToken string, allowSend bool) {
+func RegisterProxyTools(srv *server.MCPServer, adapterAddr, publicToken string, allowURLImport, allowLocalUploads bool) {
 	endpoint := "http://" + adapterAddr + "/mcp"
 	httpClient := backendHTTPClient()
 	httpClient.Timeout = 4 * time.Minute
@@ -48,7 +48,11 @@ func RegisterProxyTools(srv *server.MCPServer, adapterAddr, publicToken string, 
 		return result, nil
 	}
 	srv.AddTool(mediaLinkTool(), forward)
-	if allowSend {
+	if allowURLImport {
 		srv.AddTool(urlImportDefinition(), forward)
+	}
+	if allowLocalUploads {
+		srv.AddTool(prepareUploadDefinition(), forward)
+		srv.AddTool(sendUploadDefinition(), forward)
 	}
 }

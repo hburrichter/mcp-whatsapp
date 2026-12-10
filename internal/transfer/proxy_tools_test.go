@@ -30,7 +30,7 @@ func TestProxyToolsUseTheTransferAdapter(t *testing.T) {
 	adapterAddr := strings.TrimPrefix(adapter.URL, "http://")
 
 	main := server.NewMCPServer("whatsapp", "test", server.WithToolCapabilities(false))
-	RegisterProxyTools(main, adapterAddr, testPublicToken, true)
+	RegisterProxyTools(main, adapterAddr, testPublicToken, true, false)
 	handler := server.NewStreamableHTTPServer(main, server.WithStateLess(true))
 	if tools := callAdapter(t, handler, "tools/list", nil).Tools; len(tools) != 2 {
 		t.Fatalf("main server listed %+v, want both transfer tools", tools)
@@ -52,7 +52,7 @@ func TestProxyToolsUseTheTransferAdapter(t *testing.T) {
 	}
 
 	readOnly := server.NewMCPServer("whatsapp", "test", server.WithToolCapabilities(false))
-	RegisterProxyTools(readOnly, adapterAddr, testPublicToken, false)
+	RegisterProxyTools(readOnly, adapterAddr, testPublicToken, false, false)
 	if tools := readOnly.ListTools(); len(tools) != 1 || tools["create_media_link"] == nil {
 		t.Fatalf("read-only main server did not restrict its file tools: %+v", tools)
 	}

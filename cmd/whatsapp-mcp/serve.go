@@ -48,6 +48,7 @@ func runServe(storeDir string, redactor *security.Redactor, args []string) int {
 	fs.SetOutput(os.Stderr)
 	transferAddr := fs.String("transfer-addr", "", "enable a private transfer listener at this literal loopback address")
 	transferAdapterAddr := fs.String("transfer-adapter-addr", "", "also expose file tools on /mcp via this loopback transfer adapter")
+	localUploads := fs.Bool("transfer-local-uploads", false, "expose private upload tools from the transfer adapter")
 	fs.StringVar(&addr, "addr", "", "HTTP bind address (default: 127.0.0.1:8765, env WHATSAPP_MCP_ADDR)")
 	fs.BoolVar(&allowRemote, "allow-remote", false, "allow binding to a non-loopback address")
 	fullHistoryFlag := registerFullHistory(fs)
@@ -184,7 +185,7 @@ func runServe(storeDir string, redactor *security.Redactor, args []string) int {
 	}
 	if *transferAdapterAddr != "" {
 		transfer.RegisterProxyTools(mcpServer.MCP(), *transferAdapterAddr, authToken,
-			!readOnly && os.Getenv("WHATSAPP_MCP_TRANSFER_SOURCE_HOSTS") != "")
+			!readOnly && os.Getenv("WHATSAPP_MCP_TRANSFER_SOURCE_HOSTS") != "", !readOnly && *localUploads)
 	}
 	d.SetMCPMount(mcpServer.AttachHTTP)
 

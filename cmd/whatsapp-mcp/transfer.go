@@ -24,6 +24,7 @@ func runTransfer(args []string) int {
 	backend := fs.String("backend", "http://"+defaultTransferBackend, "private serve listener (literal loopback HTTP origin)")
 	origin := fs.String("origin", "", "public HTTPS origin for MCP and one-use links")
 	hosts := fs.String("source-hosts", "", "comma-separated exact DNS names allowed for URL imports")
+	localUploads := fs.Bool("enable-local-uploads", false, "let authenticated clients upload and send files")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -46,7 +47,7 @@ func runTransfer(args []string) int {
 	}
 	handler, err := transfer.NewAdapter(transfer.AdapterConfig{
 		Origin: *origin, PublicToken: publicToken, BackendURL: *backend, BackendToken: backendToken,
-		SourceHosts: *hosts, Version: Version, AllowSend: caps.AllowSend,
+		SourceHosts: *hosts, Version: Version, AllowSend: caps.AllowSend, EnableLocalUploads: *localUploads,
 	})
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "transfer: %v\n", err)
